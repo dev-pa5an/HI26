@@ -1,96 +1,59 @@
-# Quantitative Trading with Agents
+# Multi-Agent AI Trading Assistant
 
-## 1. Project Overview
+An AI-powered trading research and decision-support system that combines financial news, market data, and portfolio information to generate context-aware trading recommendations. The system uses specialized AI agents to analyze market events, evaluate stocks, and assess potential trading opportunities through a unified dashboard.
 
-Build a **multi-agent AI trading assistant** using Google ADK, Python, and Streamlit. The system analyzes financial news and social media posts, identifies relevant companies and stocks, evaluates sentiment and potential market impact, and generates trading recommendations based on the user's current portfolio.
+The goal is to explore how multi-agent AI systems can be used to support financial decision-making by combining different perspectives instead of relying on a single model.
 
-The system will **not execute trades automatically**. Instead, it proposes trades and waits for the human user to approve or reject them through a Streamlit dashboard.
+## Overview
 
-Initially, the project will use mock news data and CSV files to simulate market data and portfolio management.
+The system consists of specialized AI agents, each responsible for a different aspect of market analysis. Their findings are combined to generate trading proposals based on market conditions, news events, and the user's portfolio.
 
-## 2. System Architecture
+The system operates in a simulated trading environment, allowing recommendations to be reviewed and trades to be approved or rejected through the dashboard.
 
-The system consists of six main components:
-1. News & Social Media Feed – Provides news articles, tweets, and social media posts.
-2. Sentiment Analysis Agent – Analyzes sentiment and identifies relevant companies and stock symbols.
-3. Market Analysis Agent – Evaluates the market impact of the news using stock prices and relevant information.
-4. Portfolio & Risk Agent – Analyzes the user's wallet, available cash, holdings, and risk constraints.
-5. Trading Decision Agent – Combines the findings and generates a trading proposal.
-6. Human-in-the-Loop Dashboard – Allows the user to approve or reject the proposed trade.
-Google ADK manages the agent workflow, while Streamlit acts as the user interface and human approval layer.
+## AI Agents
 
-## 3. Agents and Tools
+### 📰 News & Sentiment Agent
+Analyzes financial news to identify relevant companies, extract stock tickers, classify sentiment, and evaluate the potential significance of news events on the market.
 
-### Tool 1 - news_feed.py | Deliver one news item at a time to the agent workflow.
-```json
-{
-  "id": "news_001",
-  "source": "Mock Twitter",
-  "timestamp": "2026-11-27T18:30:00",
-  "content": "NVIDIA is reportedly facing major leadership uncertainty following unexpected developments involving its CEO."
-}
-```
-**The news feed should send one item to the analysis workflow at a time, controlled by the user through the dashboard.**
+### 📈 Market Analysis Agent
+Evaluates stock market conditions using price data, historical performance, and technical indicators. It analyzes market trends and assesses how news events may influence the selected stocks.
 
-### Agent 1 - News & Sentiment Analysis Agent
-Description: Understand the content of a news item and determine its sentiment and financial relevance.\
+### 💼 Portfolio & Risk Agent
+Evaluates the current portfolio, available cash, asset allocation, and exposure to potential risks. It helps determine whether a proposed trade aligns with the portfolio's current position and risk profile.
 
-Responsibilities
-- Summarize the news.
-- Identify the companies, organizations, products, or industries mentioned.
-- Identify associated stock tickers.
-- Determine the sentiment toward each relevant company.
-- Assess the potential market impact.
-- Distinguish between positive, negative, and neutral information.
+### 🤖 Trading Decision Agent
+Combines insights from the other agents to evaluate potential trading opportunities and generate a trading proposal. The proposal includes the suggested action, stock, quantity, rationale, and associated risks.
 
-```json
-{
-  "summary": "The post reports possible leadership uncertainty at NVIDIA.",
-  "entities": [
-    {
-      "name": "NVIDIA",
-      "ticker": "NVDA",
-      "entity_type": "company"
-    }
-  ],
-  "sentiment": "negative",
-  "sentiment_score": -0.82,
-  "impact_level": "high",
-  "reasoning": "Leadership uncertainty could negatively affect investor confidence."
-}
-```
-**Important: The agent should identify entities and tickers rather than simply searching for ticker-like text. For example, F could refer to Ford's ticker or simply the letter F in a sentence.**
+## Dashboard Application
 
-### Agent 2 - Market Analysis Agent
-Description: Evaluate the potential financial impact of the news using available market data.
+The interactive dashboard is built using **Streamlit** and serves as the central interface for interacting with the multi-agent system.
 
-Responsibilities
-- Retrieve current or simulated stock prices.
-- Analyze recent stock price movements.
-- Evaluate the relevance of the news to the identified companies.
-- Assess whether the sentiment is likely to have a short-term or long-term impact.
-- Consider whether the news impact may already be reflected in the stock price.
-- Produce a market impact assessment.
+It provides:
 
-Example
-If the sentiment agent identifies negative news regarding NVIDIA:
+- Financial news feed and news analysis
+- Agent-generated market insights
+- Stock price charts and market data
+- Portfolio overview and holdings
+- Trading recommendations and proposal review
+- Human approval or rejection of simulated trades
+- Trade history and account updates
 
-The Market Analysis Agent might evaluate:
-- Current NVIDIA share price.
-- Recent price changes.
-- Historical volatility.
-- News impact severity.
-- Whether the event is likely to create short-term uncertainty.
+## Workflow
 
-```json
-{
-  "ticker": "NVDA",
-  "current_price": 180.50,
-  "recent_change_percent": -2.4,
-  "news_impact": "potentially_negative",
-  "time_horizon": "short_term",
-  "confidence": 0.76,
-  "reasoning": "Negative leadership-related news combined with recent price weakness may increase short-term downside risk."
-}
-```
-Initially, this agent can work with mock stock prices stored in CSV files.
+1. A news item enters the system.
+2. The News & Sentiment Agent analyzes the news and identifies relevant stocks.
+3. The Market Analysis Agent evaluates the identified stocks and their market conditions.
+4. The Portfolio & Risk Agent assesses the portfolio and potential trade risks.
+5. The Trading Decision Agent generates a trading proposal based on the collected analysis.
+6. The proposal is presented through the dashboard for human review.
+7. Approved trades are executed within the simulated environment, and the portfolio is updated.
+
+## Technology Stack
+
+- **Python** – Core application logic and agent tools
+- **Google ADK** – AI agent development and execution
+- **LLMs** – Financial news interpretation and decision reasoning
+- **Streamlit** – Interactive dashboard
+- **Pandas** – Data processing and portfolio management
+- **Plotly** – Financial data visualization
+
