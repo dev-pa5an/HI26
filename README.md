@@ -57,3 +57,47 @@ It provides:
 - **Pandas** – Data processing and portfolio management
 - **Plotly** – Financial data visualization
 
+
+## Running the dashboard
+
+Requires Python 3.10 or newer.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+The app opens at http://localhost:8501. It runs entirely on **sample data**: prices, headlines and the
+starting portfolio are synthetic, and every trade happens in a simulated paper account that resets when
+the page is reloaded.
+
+### Pages
+
+- **Overview**: portfolio value, P&L, cash, the latest agent run and the review queue
+- **News & Sentiment**: scored headlines; *Run agents* plays the four-agent pipeline and drafts a proposal
+- **Markets**: candlestick chart with moving averages, technical read and watchlist
+- **Proposals**: approve or reject each trade proposal (approval executes in the paper account)
+- **Portfolio**: allocation, holdings, risk exposure and trade history
+
+### Project structure
+
+```
+app.py                  entry point: theme, navigation, sidebar
+views/                  one file per page
+ui/styles.css           design system: colours, depth, motion
+ui/components.py        HTML building blocks (cards, KPIs, pipeline, tables)
+ui/charts.py            Plotly charts styled to match
+core/agents.py          the four agents: rule-based stand-ins for now
+core/state.py           the simulated account: cash, holdings, proposals, trades
+core/sample_data.py     synthetic prices, headlines and starting portfolio
+.streamlit/config.toml  Streamlit theme
+```
+
+### Connecting the real agents
+
+`core/agents.py` defines one function per agent (`news_agent`, `market_agent`, `risk_agent`,
+`decision_agent`) plus `run_pipeline`, which chains them. Each takes and returns plain dicts. Replace the
+function bodies with Google ADK agent calls and keep the same return shape; the dashboard needs no
+other changes. Swap `core/sample_data.py` for real news and market data the same way.
