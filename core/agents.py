@@ -17,6 +17,26 @@ from core.sample_data import UNIVERSE
 MAX_POSITION = 0.20  # largest share of equity one stock may reach
 CASH_BUFFER = 0.10   # share of equity always kept in cash
 
+TECH_SECTOR_MAP: dict[str, str] = {
+    "semiconductors": "Technology",
+    "consumer tech": "Technology",
+    "software": "Technology",
+    "e-commerce & cloud": "Technology",
+    "internet": "Technology",
+}
+
+ECONOMIC_SLOWDOWN_SHOCKS: dict[str, float] = {
+    "technology": 0.15,
+    "financials": 0.18,
+    "consumer discretionary": 0.20,
+    "industrials": 0.16,
+    "energy": 0.14,
+    "healthcare": 0.08,
+    "consumer staples": 0.07,
+    "utilities": 0.05,
+}
+ECONOMIC_SLOWDOWN_OTHER_SHOCK = 0.12
+
 
 @dataclass(frozen=True)
 class Agent:
@@ -99,13 +119,129 @@ def market_agent(ticker: str, bars: pd.DataFrame) -> dict:
     )
 
 
+def _normalize_sector(sector: str | None) -> str:
+    """Group related technology sub-sectors under Technology; default to Unknown."""
+    cleaned = (sector or "").strip()
+    if not cleaned:
+        return "Unknown"
+    return TECH_SECTOR_MAP.get(cleaned.lower(), cleaned)
+
+
+def _non_cash_positions(pf: dict) -> list[tuple[str, float]]:
+    """Extract (normalized_sector, value) pairs for all non-cash positions."""
+    positions = pf.get("positions") or {}
+    non_cash: list[tuple[str, float]] = []
+    for sym, pos in positions.items():
+        if not isinstance(pos, dict):
+            continue
+        if sym.strip().upper() == "CASH":
+            continue
+        raw_sector = pos.get("sector") or (UNIVERSE[sym].sector if sym in UNIVERSE else "")
+        if raw_sector.strip().lower() == "cash":
+            continue
+        value = float(pos.get("value", 0.0) or 0.0)
+        if value == 0.0 and pos.get("qty") and pos.get("price"):
+            value = float(pos["qty"]) * float(pos["price"])
+        non_cash.append((_normalize_sector(raw_sector), max(0.0, value)))
+    return non_cash
+
+
+def _correlation_risk(pf: dict) -> tuple[int, str, str]:
+    """Compute a 1-10 sector-concentration proxy excluding cash.
+
+    Returns (correlation_score, correlation_level, explanation).
+    """
+    non_cash = _non_cash_positions(pf)
+
+    if not non_cash:
+        return 1, "Low", "no non-cash holdings"
+
+    total_count = len(non_cash)
+    total_value = sum(v for _, v in non_cash)
+
+    sector_counts: dict[str, int] = {}
+    sector_values: dict[str, float] = {}
+    for sec, val in non_cash:
+        sector_counts[sec] = sector_counts.get(sec, 0) + 1
+        sector_values[sec] = sector_values.get(sec, 0.0) + val
+
+    top_sector = ""
+    concentration = 0.0
+    for sec, cnt in sector_counts.items():
+        count_share = cnt / total_count
+        weight_share = (sector_values[sec] / total_value) if total_value > 0 else 0.0
+        sec_conc = max(count_share, weight_share)
+        if sec_conc > concentration:
+            concentration = sec_conc
+            top_sector = sec
+
+    if concentration <= 0.50:
+        score = 1 + math.floor(2 * concentration / 0.50 + 0.5)
+    elif concentration <= 0.75:
+        score = 4 + math.floor(3 * (concentration - 0.50) / 0.25 + 0.5)
+    else:
+        score = 8 + math.floor(2 * (concentration - 0.75) / 0.25 + 0.5)
+    score = max(1, min(10, score))
+
+    level = "Low" if score <= 3 else "Medium" if score <= 7 else "High"
+    return score, level, f"top sector {top_sector} at {concentration:.0%} concentration"
+
+
+def _stress_test(pf: dict, equity: float, cash: float) -> tuple[int, float, str, dict[str, float], str]:
+    """Run deterministic portfolio stress scenarios.
+
+    Returns (stress_test_score, worst_loss_pct, worst_scenario, results, resilience).
+    """
+    non_cash = _non_cash_positions(pf)
+    total_non_cash = sum(val for _, val in non_cash)
+    denom = equity if equity > 0 else (total_non_cash + max(0.0, cash))
+
+    if denom <= 0 or total_non_cash <= 0:
+        results = {
+            "Market Crash": 0.0,
+            "Technology Crash": 0.0,
+            "Economic Slowdown": 0.0,
+        }
+    else:
+        market_crash = sum((val / denom) * 0.20 for _, val in non_cash) * 100.0
+        tech_crash = sum(
+            (val / denom) * (0.30 if sec.lower() == "technology" else 0.0)
+            for sec, val in non_cash
+        ) * 100.0
+        slowdown = sum(
+            (val / denom) * ECONOMIC_SLOWDOWN_SHOCKS.get(sec.lower(), ECONOMIC_SLOWDOWN_OTHER_SHOCK)
+            for sec, val in non_cash
+        ) * 100.0
+        results = {
+            "Market Crash": round(market_crash, 4),
+            "Technology Crash": round(tech_crash, 4),
+            "Economic Slowdown": round(slowdown, 4),
+        }
+
+    worst_scenario = max(results, key=lambda k: results[k])
+    worst_loss_pct = results[worst_scenario]
+    score = max(1, min(10, math.ceil(worst_loss_pct / 3)))
+    resilience = (
+        "Strong resilience" if score <= 3
+        else "Moderate resilience" if score <= 7
+        else "Poor resilience"
+    )
+    return score, worst_loss_pct, worst_scenario, results, resilience
+
+
 def risk_agent(ticker: str, price: float, pf: dict, market: dict) -> dict:
-    equity, cash = pf["equity"], pf["cash"]
-    pos = pf["positions"].get(ticker)
+    equity, cash = float(pf.get("equity", 0.0) or 0.0), float(pf.get("cash", 0.0) or 0.0)
+    positions = pf.get("positions") or {}
+    pos = positions.get(ticker)
     held = pos["qty"] if pos else 0
-    weight = held * price / equity
-    sector = UNIVERSE[ticker].sector
-    sector_weight = pf["sectors"].get(sector, 0.0) / equity
+    weight = (held * price / equity) if equity > 0 else 0.0
+    if pos and pos.get("sector"):
+        sector = pos["sector"]
+    elif ticker in UNIVERSE:
+        sector = UNIVERSE[ticker].sector
+    else:
+        sector = "Unknown"
+    sector_weight = (pf.get("sectors", {}).get(sector, 0.0) / equity) if equity > 0 else 0.0
     room = max(0.0, MAX_POSITION * equity - held * price)
     spendable = max(0.0, cash - CASH_BUFFER * equity)
 
@@ -116,11 +252,28 @@ def risk_agent(ticker: str, price: float, pf: dict, market: dict) -> dict:
     else:
         level = "Moderate"
 
+    correlation_score, correlation_level, corr_detail = _correlation_risk(pf)
+    (
+        stress_test_score,
+        stress_worst_loss_pct,
+        worst_scenario,
+        stress_test_results,
+        resilience,
+    ) = _stress_test(pf, equity, cash)
+
     held_text = f"holds {held} shares ({weight:.1%} of equity)" if held else "no current position"
     summary = (f"{level} risk: {held_text}; {sector} is {sector_weight:.0%} of equity; "
-               f"${spendable:,.0f} spendable above the cash buffer.")
+               f"${spendable:,.0f} spendable above the cash buffer. "
+               f"Correlation {correlation_score}/10 ({correlation_level}: {corr_detail}). "
+               f"Stress test {stress_test_score}/10 ({resilience}; worst: "
+               f"{worst_scenario} at -{stress_worst_loss_pct:.1f}%).")
     return dict(held=held, weight=weight, sector=sector, sector_weight=sector_weight,
                 room=room, spendable=spendable, level=level, cash=cash, equity=equity,
+                correlation_score=correlation_score, correlation_level=correlation_level,
+                stress_test_score=stress_test_score,
+                stress_worst_loss_pct=stress_worst_loss_pct,
+                worst_scenario=worst_scenario,
+                stress_test_results=stress_test_results,
                 summary=summary)
 
 
