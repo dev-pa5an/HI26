@@ -21,6 +21,7 @@ import pandas as pd
 from google.adk.tools.tool_context import ToolContext
 
 from tools.market_tools import _context, compute_snapshot
+from tools.portfolio_risk import analyze_portfolio_risk
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 WALLET_FILES = (DATA_DIR / "wallet.csv", DATA_DIR / "portfolio.csv")
@@ -156,7 +157,7 @@ def compute_portfolio(as_of=None) -> dict:
         reverse=True,
     )
     max_w = limits["max_position_weight_percent"]
-    return {
+    portfolio = {
         "holdings": holdings,
         "cash": _r(cash),
         "cash_weight_percent": _r(cash / total * 100, 1) if total else None,
@@ -170,6 +171,8 @@ def compute_portfolio(as_of=None) -> dict:
         "positions_over_limit": [t for w, t in weights if w > max_w],
         "risk_limits": limits,
     }
+    portfolio["risk_analysis"] = analyze_portfolio_risk(portfolio)
+    return portfolio
 
 
 def evaluate_trade(ticker: str, action: str, quantity, as_of=None) -> dict:
