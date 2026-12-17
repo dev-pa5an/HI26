@@ -24,6 +24,7 @@ from agents.sentiment_agent import parse_json_object
 from config import model
 from tools.portfolio_tools import (
     check_trade,
+    compute_portfolio,
     evaluate_trade,
     get_portfolio_summary,
     get_risk_limits,
@@ -44,7 +45,10 @@ You are a constraint checker, not a cheerleader. Do not simply agree with the tr
 Push back, shrink the trade, or recommend HOLD whenever the wallet or the limits call for it.
 
 Work with your tools; never guess numbers.
-1. Call get_portfolio_summary: holdings, shares owned, cash, allocation, concentration.
+1. Call get_portfolio_summary: holdings, shares owned, cash, allocation, concentration. \
+Its risk_analysis contains a sector-concentration proxy (not historical correlation) and \
+deterministic stress losses. Treat these as descriptive scenarios, not additional limits; \
+report incomplete sector or price coverage.
 2. Call get_risk_limits: the maximum position size, maximum trade size and minimum cash reserve.
 3. Decide on a trade, then call check_trade with the ticker, action and quantity to test it. If \
 it is not allowed, lower the quantity to at most max_allowed_quantity, or choose HOLD.
@@ -147,7 +151,15 @@ def normalize_portfolio_analysis(raw: dict, ticker: str = None, as_of=None) -> d
                 if quantity == 0:
                     action = "HOLD"
 
+        # Deterministic metrics come from the wallet, never from model-generated numbers.
+    try:
+        risk_analysis = compute_portfolio(as_of)["risk_analysis"]
+        reasoning += " " + risk_analysis["summary"]
+    except (FileNotFoundError, ValueError) as e:
+        risk_analysis = {"analysis_complete": False, "error": str(e)}
+
     return {
+        "risk_analysis": risk_analysis,
         "ticker": symbol,
         "action": action,
         "recommended_quantity": quantity,
